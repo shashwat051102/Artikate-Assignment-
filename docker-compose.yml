@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: articate
+      POSTGRES_USER: articate
+      POSTGRES_PASSWORD: articate
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U articate -d articate"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  web:
+    build: .
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    environment:
+      DATABASE_URL: postgresql://articate:articate@db:5432/articate
+      REDIS_URL: redis://redis:6379/0
+      DJANGO_SECRET_KEY: local-only-compose-secret
+      DJANGO_DEBUG: "true"
+      ALLOWED_HOSTS: localhost,127.0.0.1
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    command: celery -A config worker -l INFO
+    environment:
+      DATABASE_URL: postgresql://articate:articate@db:5432/articate
+      REDIS_URL: redis://redis:6379/0
+      DJANGO_SECRET_KEY: local-only-compose-secret
+      DJANGO_DEBUG: "true"
+      ALLOWED_HOSTS: localhost,127.0.0.1
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
